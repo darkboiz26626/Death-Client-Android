@@ -1,0 +1,70 @@
+name: Death Client Build
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: temurin
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - run: sdkmanager "build-tools;35.0.0"
+
+      - uses: xmake-io/github-action-setup-xmake@v1
+        with:
+          xmake-version: "2.9.9"
+
+      - uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+          link-to-sdk: true
+
+      - name: Prepare Death Client
+        run: |
+          # App name
+          sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">Death Client</string>|' app/src/main/res/values*/strings.xml
+
+          # Private Discord SDK is not available, use an empty stub
+          sed -i '/discord_partner_sdk.aar/d' app/build.gradle
+          mkdir -p app/src/main/java/com/discord/socialsdk
+          cat > app/src/main/java/com/discord/socialsdk/DiscordSocialSdkInit.java <<'JAVA'
+          package com.discord.socialsdk;
+
+          public final class DiscordSocialSdkInit {
+              public static void setEngineActivity(android.app.Activity activity) {}
+          }
+          JAVA
+
+          # Placeholder Firebase config
+          cat > app/google-services.json <<'JSON'
+          {"project_info":{"project_number":"000000000000","project_id":"ci-placeholder","storage_bucket":"ci-placeholder.appspot.com"},
+           "client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000",
+           "android_client_info":{"package_name":"org.levimc.launcher"}},"oauth_client":[],
+           "api_key":[{"current_key":"AIzaSyCIOnlyPlaceholderKey"}],
+           "services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],
+           "configuration_version":"1"}
+          JSON
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -Pdiscord.application_id=0 -x uploadCrashlyticsMappingFileDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeathClient-apk
+          path: app/build/outputs/apk/debug/*.apk
+          
